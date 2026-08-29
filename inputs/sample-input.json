@@ -1,0 +1,7 @@
+{
+  "name": "SampleCase",
+  "massFlowKgPerS": 2.0,
+  "specificHeatJPerKgK": 1000.0,
+  "inletTemperatureK": 450.0,
+  "outletTemperatureK": 400.0
+}

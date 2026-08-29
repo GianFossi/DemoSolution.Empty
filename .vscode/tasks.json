@@ -1,0 +1,143 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Restore",
+      "detail": "Restores NuGet packages (Directory.Packages.props) and local dotnet tools.",
+      "type": "process",
+      "command": "powershell",
+      "args": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/macro/restore.ps1"
+      ],
+      "group": "build",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Build",
+      "detail": "Solution build in Debug.",
+      "type": "process",
+      "command": "powershell",
+      "args": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/macro/build.ps1"
+      ],
+      "group": "build",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Debug DLL and/or App",
+      "detail": "Builds Debug with portable symbols, then start 'Debug DLL' or 'Debug App' from the Run and Debug view (F5).",
+      "type": "process",
+      "command": "powershell",
+      "args": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/macro/debug.ps1",
+        "-Configuration",
+        "Debug"
+      ],
+      "group": "build",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Run",
+      "detail": "Runs the app in Release against inputs/sample-input.json.",
+      "type": "process",
+      "command": "powershell",
+      "args": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/macro/run.ps1"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": "$msCompile",
+      "dependsOn": "Build"
+    },
+    {
+      "label": "Test",
+      "detail": "Full test suite in Release.",
+      "type": "process",
+      "command": "powershell",
+      "args": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/macro/test.ps1"
+      ],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Format",
+      "detail": "Formats the F# sources with Fantomas, using the fsharp_* keys in .editorconfig.",
+      "type": "process",
+      "command": "powershell",
+      "args": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/macro/format.ps1"
+      ],
+      "group": "none",
+      "problemMatcher": []
+    },
+    {
+      "label": "Format Check",
+      "detail": "Fails listing the F# files that are not formatted, without rewriting them.",
+      "type": "process",
+      "command": "powershell",
+      "args": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/macro/format.ps1",
+        "-Check"
+      ],
+      "group": "none",
+      "problemMatcher": []
+    },
+    {
+      "label": "Publish NuGet",
+      "detail": "Packs the project into artifacts/nuget. Pushing is opt-in via -Source/-ApiKey.",
+      "type": "process",
+      "command": "powershell",
+      "args": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/macro/publish-nuget.ps1",
+        "-Configuration",
+        "Release"
+      ],
+      "group": "build",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Clean",
+      "detail": "Removes bin, obj, artifacts and the generated logs and results.",
+      "type": "process",
+      "command": "powershell",
+      "args": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/macro/clean.ps1"
+      ],
+      "group": "build",
+      "problemMatcher": []
+    }
+  ]
+}

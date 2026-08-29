@@ -1,0 +1,47 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug DLL",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "Debug DLL and/or App",
+      "program": "dotnet",
+      "args": [
+        "${workspaceFolder}/src/DemoSolution.Empty/bin/Debug/net10.0/DemoSolution.Empty.dll",
+        "--input",
+        "${workspaceFolder}/inputs/sample-input.json",
+        "--output",
+        "${workspaceFolder}/results/debug-output.json",
+        "--log",
+        "${workspaceFolder}/logs/debug.log"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "stopAtEntry": false
+    },
+    {
+      "name": "Debug App",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "Debug DLL and/or App",
+      "program": "${workspaceFolder}/src/DemoSolution.Empty/bin/Debug/net10.0/DemoSolution.Empty.exe",
+      "args": [
+        "--input",
+        "${workspaceFolder}/inputs/sample-input.json",
+        "--output",
+        "${workspaceFolder}/results/debug-output.json",
+        "--log",
+        "${workspaceFolder}/logs/debug.log"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "stopAtEntry": false
+    },
+    {
+      "name": "Debug Attach",
+      "type": "coreclr",
+      "request": "attach"
+    }
+  ]
+}

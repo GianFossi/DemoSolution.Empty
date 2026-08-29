@@ -1,0 +1,14 @@
+bin/
+obj/
+src/**/bin/
+src/**/obj/
+tests/**/bin/
+tests/**/obj/
+logs/*.log
+results/*.json
+artifacts/
+
+.vs/
+*.user
+
+.fake

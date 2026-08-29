@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>DemoSolution.Empty</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Gianluca Anfossi</Authors>
+    <Description>Standalone F# demo solution for experiments, spikes and architecture-first work.</Description>
+    <PackageTags>fsharp;demo;units-of-measure;pipeline</PackageTags>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)../../artifacts/nuget</PackageOutputPath>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Domain\Measures.fs" />
+    <Compile Include="Domain\UnitSets.fs" />
+    <Compile Include="Domain\Types.fs" />
+    <Compile Include="Domain\Pipeline.fs" />
+    <Compile Include="Infrastructure\Contracts.fs" />
+    <Compile Include="Infrastructure\FileSystem.fs" />
+    <Compile Include="Infrastructure\Logging.fs" />
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Central package management suppresses the implicit FSharp.Core reference,
+         so it must be declared explicitly or it is never copied to the output. -->
+    <PackageReference Include="FSharp.Core" />
+    <PackageReference Include="Ganfoss.ROP" />
+    <PackageReference Include="NumericInput.Core" />
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="Serilog.Sinks.File" />
+  </ItemGroup>
+</Project>
