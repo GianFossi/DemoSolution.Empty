@@ -100,6 +100,22 @@ type degF
 type degC
 
 /// <summary>
+/// Defines a temperature <em>difference</em> in Fahrenheit degrees. Kept apart
+/// from <c>degF</c> because an interval converts with the scale factor alone
+/// while an absolute reading also needs the 32 degree offset. Separate measures
+/// make the compiler refuse one where the other is meant.
+/// </summary>
+[<Measure>]
+type degFdiff
+
+/// <summary>
+/// Defines a temperature <em>difference</em> in Celsius degrees. See
+/// <c>degFdiff</c> for why intervals carry their own measure.
+/// </summary>
+[<Measure>]
+type degCdiff
+
+/// <summary>
 /// Defines the metric volume unit of the user side of the set (litre).
 /// </summary>
 [<Measure>]

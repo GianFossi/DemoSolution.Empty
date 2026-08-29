@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>DemoSolution.Empty.App</RootNamespace>
+    <!-- The shell is a demonstration host, not a published artefact. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NumericInput.WPF" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The domain, its system of units and the C# facing facade. -->
+    <ProjectReference Include="..\DemoSolution.Empty\DemoSolution.Empty.fsproj" />
+  </ItemGroup>
+</Project>

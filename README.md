@@ -18,6 +18,8 @@ freely without affecting the production build graph.
 
 ```text
 src/                         source projects
+  DemoSolution.Empty/        F# domain, system of units and shells
+  DemoSolution.Empty.App/    C# WPF user interface (MVVM)
 tests/                       test projects
 docs/                        general documentation and theory notes
 inputs/                      sample and future input files
@@ -43,10 +45,16 @@ Build:
 .\macro\build.ps1
 ```
 
-Run:
+Run the console app:
 
 ```powershell
 .\macro\run.ps1
+```
+
+Run the WPF user interface:
+
+```powershell
+.\macro\run-app.ps1
 ```
 
 Test:

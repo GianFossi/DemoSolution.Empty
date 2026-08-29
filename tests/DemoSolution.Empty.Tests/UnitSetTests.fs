@@ -66,12 +66,13 @@ module UnitSetTests =
     /// <summary>
     /// The set carries only a scale factor for temperature. An interval keeps
     /// that behaviour; an absolute temperature must also lose the 32 degree
-    /// offset, otherwise every reading is wrong by roughly 18 degrees.
+    /// offset, otherwise every reading is wrong by roughly 18 degrees. The two
+    /// take different measures, so the compiler refuses to swap them.
     /// </summary>
     [<Fact>]
     let ``temperature distinguishes an interval from an absolute reading`` () =
         let interval =
-            Units.toFloat (UnitSet.Convert.fahrenheitIntervalToCelsius 90.0<degF>)
+            Units.toFloat (UnitSet.Convert.fahrenheitIntervalToCelsius 90.0<degFdiff>)
 
         let absolute = Units.toFloat (UnitSet.Convert.fahrenheitToCelsius 212.0<degF>)
 

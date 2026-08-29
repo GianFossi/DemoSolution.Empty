@@ -64,6 +64,21 @@
       "dependsOn": "Build"
     },
     {
+      "label": "Run App",
+      "detail": "Runs the WPF shell, the C# user interface over the F# domain.",
+      "type": "process",
+      "command": "powershell",
+      "args": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/macro/run-app.ps1"
+      ],
+      "group": "build",
+      "problemMatcher": "$msCompile",
+      "dependsOn": "Build"
+    },
+    {
       "label": "Test",
       "detail": "Full test suite in Release.",
       "type": "process",

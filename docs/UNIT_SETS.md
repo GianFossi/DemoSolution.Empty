@@ -58,8 +58,13 @@ All other rows are within 0.02 %.
 constant, `0.5556`, which is the 5/9 ratio between a Fahrenheit and a Celsius
 *interval*. Applying it to an absolute reading is wrong by about 18 degrees.
 `Convert.fahrenheitIntervalToCelsius` uses the constant as declared;
-`Convert.fahrenheitToCelsius` subtracts the 32 degree offset first. Pick the one
-that matches the quantity.
+`Convert.fahrenheitToCelsius` subtracts the 32 degree offset first.
+
+Picking the right one is no longer left to the caller. An interval carries its
+own measures, `degFdiff` and `degCdiff`, distinct from the `degF` and `degC` of
+a reading, so passing one where the other is meant does not compile. F# units of
+measure cannot express an affine unit, and two measures is the standard way
+round it.
 
 **"pounds" means two different things.** Force and Moments use pound-*force*;
 Mass(dynamics), the densities and Tray Weight use pound-*mass*. They are
@@ -84,3 +89,39 @@ let diameter = UnitSet.Convert.inchesToMillimetres 48.0<inch>       // 1219.2 mm
 let allowable = UnitSet.Convert.stressToMegapascals 20000.0<psi>    // 137.9 MPa
 let shell = UnitSet.Convert.fahrenheitToCelsius 650.0<degF>         // 343.36 C
 ```
+
+`UnitSet.Invert` is the same table read the other way, dividing by the constant
+`Convert` multiplies by. A user interface that lets an operator edit the metric
+value needs this direction to hand the domain something it can consume:
+
+```fsharp
+let back = UnitSet.Invert.millimetresToInches diameter               // 48.0 inch
+```
+
+The absolute temperature inverse restores the 32 degree offset rather than
+dividing alone, so `Convert` then `Invert` returns the original reading.
+
+## How a row is looked up
+
+`UnitSet.table` stays the declaration, in the set's own order, but lookups no
+longer scan it. `UnitSet.quantities` derives every case of `Quantity` from the
+union itself, and the indexed map is validated as it is built: a duplicated row,
+or a case with no row, fails at that point rather than returning a wrong number
+later. `rowOf` and `constantOf` are therefore total, and neither can fail at the
+point of use.
+
+## A second opinion on the constants
+
+`UnitSet.relativeDeviation` compares each constant against a factor derived from
+the exact definitions. `Infrastructure.UnitInterop` adds an independent check:
+it converts one system unit through the `NumericInput.Core` catalogue and
+compares the result with the set's constant. Reaching the same factor by a
+different route means a wrong symbol in the interop bindings shows up as a large
+deviation in a test, instead of as a quietly wrong number on screen.
+
+Every factor-based row agrees with the catalogue to within 0.12 %, and the rows
+that deviate most are the same ones the analytical audit flags. The temperature
+row is excluded, because a single multiplier cannot describe it.
+
+See [SYSTEM_UNITS.md](SYSTEM_UNITS.md) for how these units reach the C# user
+interface, and for the catalogue traps the bindings work around.

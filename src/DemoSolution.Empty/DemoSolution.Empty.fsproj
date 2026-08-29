@@ -20,9 +20,12 @@
   <ItemGroup>
     <Compile Include="Domain\Measures.fs" />
     <Compile Include="Domain\UnitSets.fs" />
+    <Compile Include="Domain\SystemUnits.fs" />
     <Compile Include="Domain\Types.fs" />
     <Compile Include="Domain\Pipeline.fs" />
     <Compile Include="Infrastructure\Contracts.fs" />
+    <Compile Include="Infrastructure\UnitInterop.fs" />
+    <Compile Include="Infrastructure\DomainApi.fs" />
     <Compile Include="Infrastructure\FileSystem.fs" />
     <Compile Include="Infrastructure\Logging.fs" />
     <Compile Include="Program.fs" />

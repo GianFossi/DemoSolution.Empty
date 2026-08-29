@@ -35,7 +35,8 @@ Do not add new build tooling.
 .\macro\restore.ps1                # packages + local dotnet tools
 .\macro\build.ps1                  # solution build (Debug by default)
 .\macro\debug.ps1                  # Debug build with portable symbols
-.\macro\run.ps1                    # run the app on the sample input
+.\macro\run.ps1                    # run the console app on the sample input
+.\macro\run-app.ps1                # run the WPF user interface
 .\macro\test.ps1                   # full test suite
 .\macro\format.ps1                 # Fantomas format (-Check to verify only)
 .\macro\publish-nuget.ps1          # pack into artifacts/nuget
@@ -61,15 +62,25 @@ as their pre-launch step.
 ```text
 src/DemoSolution.Empty/
   Domain/Measures.fs         units of measure, SI and imperial
-  Domain/UnitSets.fs         SI_ASME_Unicode units set and its converters
+  Domain/UnitSets.fs         SI_ASME_Unicode units set, both conversion directions
+  Domain/SystemUnits.fs      the unit each stored quantity is expressed in
   Domain/Types.fs            domain records and typed errors
   Domain/Pipeline.fs         pure calculation pipeline
   Infrastructure/Contracts.fs  DTOs at the process boundary
+  Infrastructure/UnitInterop.fs resolves SystemUnits against NumericInput.Core
+  Infrastructure/DomainApi.fs  the pipeline as a C# callable facade
   Infrastructure/FileSystem.fs JSON read/write
   Infrastructure/Logging.fs    Serilog structured logging
   Program.fs                 CLI entry point and orchestration
 
+src/DemoSolution.Empty.App/  C# WPF shell, MVVM over the same pipeline
+  Mvvm/                      ObservableObject and RelayCommand, no framework
+  ViewModels/MainViewModel.cs state, command and the unit metadata it binds
+  MainWindow.xaml            every field bound in XAML, code-behind is empty
+
 tests/DemoSolution.Empty.Tests/
+  UnitSetTests.fs            the units set and its constants
+  SystemUnitTests.fs         the system of units and the NumericInput bridge
   PipelineTests.fs           xUnit tests
 
 macro/                       PowerShell macros, the only build entry points
@@ -106,6 +117,16 @@ These are specific to this repository. Everything else follows the standard.
    flags `--input`, `--output`, `--log` are referenced by the tasks, the launch
    configurations and the macros. Renaming any of them is a breaking change and
    must be flagged explicitly.
+
+8. **Units are declared once.** The unit a quantity is stored in belongs in
+   `Domain/SystemUnits.fs` and nowhere else. Never write a unit symbol in a
+   view, a view model or a DTO: read it from `UnitInterop`. `Domain/` must not
+   reference `NumericInput.Core`; `Infrastructure/UnitInterop.fs` is the only
+   place the two vocabularies meet, and a test enforces that every declared
+   symbol resolves to the family it claims.
+9. **A convertible unit is not always safe to convert.** Before marking a row
+   `IsConvertible`, check the quantity is a reading and not a difference or a
+   rate. See `docs/SYSTEM_UNITS.md`.
 
 Material decisions and pending work go in `AI.md`, appended at the top with an
 ISO date.

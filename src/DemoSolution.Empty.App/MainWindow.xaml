@@ -1,0 +1,153 @@
+<Window x:Class="DemoSolution.Empty.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ni="clr-namespace:NumericInput.WPF;assembly=NumericInput.WPF"
+        Title="DemoSolution.Empty - Thermal duty"
+        Height="700" Width="1000" MinHeight="560" MinWidth="860">
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <Style TargetType="ni:NumericInputControl">
+            <Setter Property="Margin" Value="0,4" />
+            <Setter Property="DescriptionWidth" Value="170" />
+            <Setter Property="UoMWidth" Value="70" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MinWidth="440" />
+            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="380" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Input, result and validation -->
+        <DockPanel Grid.Column="0">
+
+            <GroupBox DockPanel.Dock="Top" Header="Input" Padding="10">
+                <StackPanel>
+                    <DockPanel Margin="0,4">
+                        <TextBlock DockPanel.Dock="Left" Width="170"
+                                   Text="Name" VerticalAlignment="Center" />
+                        <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                 VerticalContentAlignment="Center" Padding="4,3" />
+                    </DockPanel>
+
+                    <!-- Every field takes its label, unit, family and decimals
+                         from the domain's system of units. No unit is spelled
+                         out in this file. -->
+                    <ni:NumericInputControl
+                        Description="{Binding MassFlowUnit.Description}"
+                        DisplayUoMSymbol="{Binding MassFlowUnit.Symbol}"
+                        PhysicsFamily="{Binding MassFlowUnit.Family}"
+                        DecimalPlaces="{Binding MassFlowUnit.DecimalPlaces}"
+                        ValueDouble="{Binding MassFlow, Mode=TwoWay}"
+                        MinValue="0" AllowSpinners="True" Increment="0.1" />
+
+                    <ni:NumericInputControl
+                        Description="{Binding SpecificHeatUnit.Description}"
+                        DisplayUoMSymbol="{Binding SpecificHeatUnit.Symbol}"
+                        PhysicsFamily="{Binding SpecificHeatUnit.Family}"
+                        DecimalPlaces="{Binding SpecificHeatUnit.DecimalPlaces}"
+                        ValueDouble="{Binding SpecificHeat, Mode=TwoWay}"
+                        MinValue="0" AllowSpinners="True" Increment="10" />
+
+                    <!-- Temperature is a real unit family: click the symbol to
+                         read or type the value in Celsius, Fahrenheit or
+                         Rankine. -->
+                    <ni:NumericInputControl
+                        Description="Inlet temperature"
+                        DisplayUoMSymbol="{Binding TemperatureUnit.Symbol}"
+                        PhysicsFamily="{Binding TemperatureUnit.Family}"
+                        DecimalPlaces="{Binding TemperatureUnit.DecimalPlaces}"
+                        ValueDouble="{Binding InletTemperature, Mode=TwoWay}"
+                        AllowSpinners="True" Increment="1" />
+
+                    <ni:NumericInputControl
+                        Description="Outlet temperature"
+                        DisplayUoMSymbol="{Binding TemperatureUnit.Symbol}"
+                        PhysicsFamily="{Binding TemperatureUnit.Family}"
+                        DecimalPlaces="{Binding TemperatureUnit.DecimalPlaces}"
+                        ValueDouble="{Binding OutletTemperature, Mode=TwoWay}"
+                        AllowSpinners="True" Increment="1" />
+
+                    <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Opacity="0.75"
+                               Text="Type a unit after the number to convert on entry, for example 80 degC or 176 degF. Start with = for an expression, such as =2.5*1.2." />
+
+                    <Button Content="Calculate" Command="{Binding CalculateCommand}"
+                            HorizontalAlignment="Left" Margin="0,12,0,0"
+                            Padding="18,5" />
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox DockPanel.Dock="Top" Header="Result" Padding="10" Margin="0,12,0,0"
+                      Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                    <!-- Power is a convertible family, so the duty can be read
+                         in W, kW, hp or BTU/h without recomputing anything. -->
+                    <ni:NumericInputControl
+                        Description="{Binding DutyUnit.Description}"
+                        DisplayUoMSymbol="{Binding DutyUnit.Symbol}"
+                        PhysicsFamily="{Binding DutyUnit.Family}"
+                        DecimalPlaces="{Binding DutyUnit.DecimalPlaces}"
+                        ValueDouble="{Binding Duty, Mode=OneWay}" />
+
+                    <!-- Declared not convertible on purpose: this is a
+                         temperature difference, and converting it as if it were
+                         a reading would subtract 273.15. -->
+                    <ni:NumericInputControl
+                        Description="{Binding DeltaTemperatureUnit.Description}"
+                        DisplayUoMSymbol="{Binding DeltaTemperatureUnit.Symbol}"
+                        PhysicsFamily="{Binding DeltaTemperatureUnit.Family}"
+                        DecimalPlaces="{Binding DeltaTemperatureUnit.DecimalPlaces}"
+                        ValueDouble="{Binding DeltaTemperature, Mode=OneWay}" />
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox DockPanel.Dock="Top" Header="Validation" Padding="10" Margin="0,12,0,0"
+                      Visibility="{Binding HasErrors, Converter={StaticResource BoolToVisibility}}">
+                <ItemsControl ItemsSource="{Binding Errors}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}" TextWrapping="Wrap"
+                                       Foreground="#B00020" Margin="0,2" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </GroupBox>
+
+            <!-- Absorbs the remaining height so the sections stay at the top. -->
+            <ContentControl />
+        </DockPanel>
+
+        <!-- The system of units this solution stores its values in -->
+        <GroupBox Grid.Column="2" Header="System units of the solution" Padding="10">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Opacity="0.75"
+                           Margin="0,0,0,8"
+                           Text="Declared once in Domain/SystemUnits.fs. Every field on the left takes its default unit from this table. A row that is not convertible is shown as a plain number, either because the catalogue has no family for it or because converting it would be wrong." />
+                <DataGrid ItemsSource="{Binding UnitCatalogue}"
+                          AutoGenerateColumns="False" IsReadOnly="True"
+                          HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                          RowHeaderWidth="0" FontSize="11">
+                    <!-- The metadata is an immutable F# record, so every column
+                         must bind one way: a DataGrid column binds two way by
+                         default and would fail on the read-only properties. -->
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Quantity" Width="*"
+                                            Binding="{Binding Description, Mode=OneWay}" />
+                        <DataGridTextColumn Header="Unit" Width="Auto"
+                                            Binding="{Binding Symbol, Mode=OneWay}" />
+                        <DataGridTextColumn Header="Family" Width="Auto"
+                                            Binding="{Binding Family, Mode=OneWay}" />
+                        <DataGridCheckBoxColumn Header="Conv." Width="Auto"
+                                                Binding="{Binding IsConvertible, Mode=OneWay}" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </GroupBox>
+    </Grid>
+</Window>

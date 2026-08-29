@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <Compile Include="UnitSetTests.fs" />
+    <Compile Include="SystemUnitTests.fs" />
     <Compile Include="PipelineTests.fs" />
   </ItemGroup>
 

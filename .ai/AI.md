@@ -10,25 +10,67 @@ the profile.
 
 ## Current state
 
-- The scaffold builds, runs and tests clean on .NET 10: 2/2 unit tests pass and
-  `macro/run.ps1` reproduces the sample thermal duty of 100000.000 W.
+- The solution builds and tests clean on .NET 10 in Release: 20/20 unit tests
+  pass, and `macro/run.ps1` reproduces the sample thermal duty of 100000.000 W.
+- Three projects: the F# domain, its xUnit tests, and `DemoSolution.Empty.App`,
+  a C# WPF shell over the same pipeline.
 - Domain is pure and stateless; all I/O, JSON and Serilog logging sit in
-  `Infrastructure/` and `Program.fs`.
+  `Infrastructure/` and `Program.fs`. `Domain/` does not reference
+  `NumericInput.Core`: `Infrastructure/UnitInterop.fs` is the only bridge.
 - Build surface is the `macro/` scripts, wrapped by the VS Code tasks.
-- The repository is under git locally, with no remote.
+- `macro/format.ps1 -Check` passes across the repository.
+- The repository has a remote, `github.com/GianFossi/DemoSolution.Empty`.
 
 ## Pending work
 
-- Five F# files are not Fantomas-formatted (`macro/format.ps1 -Check` lists
-  them). Formatting them is a whole-file rewrite, so it was deliberately left
-  as a separate, explicit change.
 - No CI workflow: `.github/` currently holds only the Copilot pointer. Add
-  restore + build + test when the repository gets a remote (`REL-2`).
+  restore + build + test now that the repository has a remote (`REL-2`).
+- The WPF shell has no automated test. The view model is plain C# and the F#
+  facade it calls is covered, but nothing exercises the XAML bindings; a
+  `net10.0-windows` test project would be needed for that.
+- `Ganfoss.ROP` is referenced by the domain project and still unused.
 - No `CONTRIBUTING.md`, no ADR folder. Create `docs/decisions/` at the first
   structural decision (`ARCH-5`).
 
 ## Log
 
+- **2026-08-29** — Added `Domain/SystemUnits.fs`, the solution's system of
+  units: one row per stored quantity naming its unit, physics family and
+  default decimals. It is the single source the C# user interface reads, so no
+  unit symbol appears in a view or a view model. The domain names units as
+  **strings** and does not reference `NumericInput.Core`, keeping `PRIN-2`
+  intact; `Infrastructure/UnitInterop.fs` is the only place the two
+  vocabularies meet, and a test fails the build if a declared symbol does not
+  resolve to the family it claims. Three catalogue traps drove the design and
+  are documented in `docs/SYSTEM_UNITS.md`: `UnitRegistry` keeps the first
+  alias it sees, so `MPa` and `psi` always resolve to `Pressure` and the
+  `_s` keys are needed for `Stress`; `kg/cm^3` and `kg/cm^2` are not registered
+  at all, so the density rows store `kg/m^3` and `kg/m^2` with the decade shift
+  held in `UserScale`; and there is no mass-flow or specific-heat family, so
+  those fields are declared not convertible rather than forced into a
+  neighbouring one. A fourth case is ours, not the catalogue's: a temperature
+  **difference** is stored in kelvin and would happily convert to Celsius,
+  losing 273.15, so it is marked not convertible and a test pins that.
+- **2026-08-29** — Reworked the conversion core of `Domain/UnitSets.fs`. Rows
+  are looked up through a validated indexed map instead of a list scan, which
+  also makes `rowOf` and `constantOf` total; every converter is now one typed
+  line over a shared scaling function; and `UnitSet.Invert` adds the reverse of
+  each conversion, which a user interface needs to hand an edited metric value
+  back to the domain. `fahrenheitIntervalToCelsius` changed signature to the
+  new `degFdiff`/`degCdiff` measures — a deliberate break, since the old one
+  accepted an absolute reading and returned a value wrong by about 18 degrees.
+  `Infrastructure.UnitInterop` audits the set's constants a second time through
+  the unit catalogue, an independent route to the same factors, so a wrong
+  interop symbol surfaces as a failing test rather than a wrong number.
+- **2026-08-29** — Added `src/DemoSolution.Empty.App`, a C# WPF shell over the
+  same pipeline, and `Infrastructure/DomainApi.fs` for it to call. The facade
+  exists because F# units of measure are **erased**: `float<kg/s>` reaches C#
+  as a bare `double`, so the boundary is where numbers get their units back and
+  every result field names its unit. MVVM with no framework, code-behind only
+  sets the `DataContext`, and each field binds its label, unit, family and
+  decimals from `UnitInterop`. Note for anyone extending the window: a
+  `DataGrid` column binds two way by default and throws on the immutable F#
+  metadata records, so those columns need an explicit `Mode=OneWay`.
 - **2026-08-28** — Added the SI_ASME_Unicode units set as `Domain/UnitSets.fs`,
   transcribed from the "Edit/Add a Units Set" dialog of a vessel-design tool.
   Deliberate decision: the table stores **the set's own constants verbatim**,

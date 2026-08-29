@@ -1,6 +1,7 @@
 namespace DemoSolution.Empty.Domain
 
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
+open Microsoft.FSharp.Reflection
 
 /// <summary>
 /// Identifies one row of a units set. The cases follow the quantities of the
@@ -173,20 +174,47 @@ module UnitSet =
             UserUnit = "mm" } ]
 
     /// <summary>
-    /// Returns the row of a quantity, or <c>None</c> when the set omits it.
+    /// Every case of <c>Quantity</c>, in declaration order. Derived from the
+    /// union itself so a case cannot be added without the completeness check
+    /// below noticing that the table has no row for it.
     /// </summary>
-    let tryFind (quantity: Quantity) : UnitConversion option =
-        table |> List.tryFind (fun row -> row.Quantity = quantity)
+    let quantities: Quantity list =
+        FSharpType.GetUnionCases typeof<Quantity>
+        |> Array.map (fun case -> FSharpValue.MakeUnion(case, [||]) :?> Quantity)
+        |> Array.toList
 
     /// <summary>
-    /// Returns the set's multiplier for a quantity. Every case of
-    /// <c>Quantity</c> has a row, so a miss is a programming error and is
-    /// reported as one rather than silently defaulting to 1.
+    /// The table indexed by quantity. Built once, so a conversion costs a
+    /// lookup instead of a scan of the whole list, and validated while it is
+    /// built: a duplicated or missing row is a transcription error in the set
+    /// and fails here rather than surfacing later as a wrong number.
     /// </summary>
-    let constantOf (quantity: Quantity) : float =
-        match tryFind quantity with
-        | Some row -> row.Constant
-        | None -> failwithf "The %s units set declares no row for %A." Name quantity
+    let private byQuantity: Map<Quantity, UnitConversion> =
+        let map = table |> List.map (fun row -> row.Quantity, row) |> Map.ofList
+
+        if List.length table <> Map.count map then
+            failwithf "The %s units set declares the same quantity on more than one row." Name
+
+        match quantities |> List.filter (fun quantity -> not (Map.containsKey quantity map)) with
+        | [] -> map
+        | missing -> failwithf "The %s units set declares no row for %A." Name missing
+
+    /// <summary>
+    /// Returns the row of a quantity, or <c>None</c> when the set omits it.
+    /// </summary>
+    let tryFind (quantity: Quantity) : UnitConversion option = Map.tryFind quantity byQuantity
+
+    /// <summary>
+    /// Returns the row of a quantity. Total by construction: the lookup refuses
+    /// to build unless every case of <c>Quantity</c> has a row.
+    /// </summary>
+    let rowOf (quantity: Quantity) : UnitConversion = byQuantity[quantity]
+
+    /// <summary>
+    /// Returns the set's multiplier for a quantity, as
+    /// <c>userValue = systemValue * Constant</c>.
+    /// </summary>
+    let constantOf (quantity: Quantity) : float = (rowOf quantity).Constant
 
     /// <summary>
     /// Returns the analytical conversion factor for a quantity, built from the
@@ -242,6 +270,32 @@ module UnitSet =
         let exact = exactConstant quantity
         (constantOf quantity - exact) / exact
 
+    // -----------------------------------------------------------------------
+    // Generic scaling. One implementation per direction: the public converters
+    // below carry only the typed signature that pins which pair of measures a
+    // quantity maps between, so no row can invent its own arithmetic.
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Applies the set constant in the system-to-user direction.
+    /// </summary>
+    let private scaleToUser<[<Measure>] 'System, [<Measure>] 'User>
+        (quantity: Quantity)
+        (value: float<'System>)
+        : float<'User> =
+        LanguagePrimitives.FloatWithMeasure<'User>(float value * constantOf quantity)
+
+    /// <summary>
+    /// Applies the set constant in the user-to-system direction. Every constant
+    /// of the set is strictly positive, which the test suite pins, so the
+    /// division is defined for every row.
+    /// </summary>
+    let private scaleToSystem<[<Measure>] 'System, [<Measure>] 'User>
+        (quantity: Quantity)
+        (value: float<'User>)
+        : float<'System> =
+        LanguagePrimitives.FloatWithMeasure<'System>(float value / constantOf quantity)
+
     /// <summary>
     /// Converts values from the system (imperial) side of the set to the user
     /// (metric) side. Each function applies the set's own constant, so the
@@ -252,65 +306,60 @@ module UnitSet =
         /// <summary>
         /// Converts an element length or an elevation from feet to millimetres.
         /// </summary>
-        let feetToMillimetres (value: float<ft>) : float<mm> =
-            float value * constantOf ElementLength * 1.0<mm>
+        let feetToMillimetres (value: float<ft>) : float<mm> = scaleToUser ElementLength value
 
         /// <summary>
         /// Converts a diameter or a wall thickness from inches to millimetres.
         /// </summary>
-        let inchesToMillimetres (value: float<inch>) : float<mm> =
-            float value * constantOf Diameter * 1.0<mm>
+        let inchesToMillimetres (value: float<inch>) : float<mm> = scaleToUser Diameter value
 
         /// <summary>
         /// Converts a force from pounds-force to newtons.
         /// </summary>
-        let poundsForceToNewtons (value: float<lbf>) : float<N> =
-            float value * constantOf Force * 1.0<N>
+        let poundsForceToNewtons (value: float<lbf>) : float<N> = scaleToUser Force value
 
         /// <summary>
         /// Converts a dynamic mass from pounds-mass to kilograms.
         /// </summary>
-        let poundsMassToKilograms (value: float<lbm>) : float<kg> =
-            float value * constantOf MassDynamics * 1.0<kg>
+        let poundsMassToKilograms (value: float<lbm>) : float<kg> = scaleToUser MassDynamics value
 
         /// <summary>
         /// Converts an area from square inches to square millimetres.
         /// </summary>
         let squareInchesToSquareMillimetres (value: float<inch^2>) : float<mm^2> =
-            float value * constantOf Area * 1.0<mm^2>
+            scaleToUser Area value
 
         /// <summary>
         /// Converts a moment from foot-pounds to newton-millimetres.
         /// </summary>
         let footPoundsToNewtonMillimetres (value: float<ft * lbf>) : float<N * mm> =
-            float value * constantOf Moments * 1.0<N * mm>
+            scaleToUser Moments value
 
         /// <summary>
         /// Converts a stress from pounds per square inch to megapascals.
         /// </summary>
-        let stressToMegapascals (value: float<psi>) : float<MPa> =
-            float value * constantOf Stress * 1.0<MPa>
+        let stressToMegapascals (value: float<psi>) : float<MPa> = scaleToUser Stress value
 
         /// <summary>
         /// Converts an elastic modulus from pounds per square inch to megapascals.
         /// </summary>
         let elasticModulusToMegapascals (value: float<psi>) : float<MPa> =
-            float value * constantOf ElasticModulus * 1.0<MPa>
+            scaleToUser ElasticModulus value
 
         /// <summary>
         /// Converts a pressure from psi to megapascals. The set declares the
         /// system unit as psig, so the result carries the same gauge reference
         /// as the input: this is not an absolute pressure.
         /// </summary>
-        let pressureToMegapascals (value: float<psi>) : float<MPa> =
-            float value * constantOf Pressure * 1.0<MPa>
+        let pressureToMegapascals (value: float<psi>) : float<MPa> = scaleToUser Pressure value
 
         /// <summary>
         /// Converts a temperature <em>difference</em> from Fahrenheit degrees to
-        /// Celsius degrees. This is what the set's single constant expresses.
+        /// Celsius degrees. This is what the set's single constant expresses;
+        /// the interval measures stop it being applied to a reading.
         /// </summary>
-        let fahrenheitIntervalToCelsius (value: float<degF>) : float<degC> =
-            float value * constantOf TemperatureScale * 1.0<degC>
+        let fahrenheitIntervalToCelsius (value: float<degFdiff>) : float<degCdiff> =
+            scaleToUser TemperatureScale value
 
         /// <summary>
         /// Converts an absolute temperature from degrees Fahrenheit to degrees
@@ -328,7 +377,7 @@ module UnitSet =
         let metalDensityToKilogramsPerCubicCentimetre
             (value: float<lbm / inch^3>)
             : float<kg / cm^3> =
-            float value * constantOf MetalDensity * 1.0<kg / cm^3>
+            scaleToUser MetalDensity value
 
         /// <summary>
         /// Converts an insulation density from pounds per cubic foot to
@@ -337,7 +386,7 @@ module UnitSet =
         let insulationDensityToKilogramsPerCubicCentimetre
             (value: float<lbm / ft^3>)
             : float<kg / cm^3> =
-            float value * constantOf InsulationDensity * 1.0<kg / cm^3>
+            scaleToUser InsulationDensity value
 
         /// <summary>
         /// Converts a fluid density from pounds per cubic foot to kilograms per
@@ -346,13 +395,13 @@ module UnitSet =
         let fluidDensityToKilogramsPerCubicCentimetre
             (value: float<lbm / ft^3>)
             : float<kg / cm^3> =
-            float value * constantOf FluidDensity * 1.0<kg / cm^3>
+            scaleToUser FluidDensity value
 
         /// <summary>
         /// Converts a wind speed from miles per hour to kilometres per hour.
         /// </summary>
         let milesPerHourToKilometresPerHour (value: float<mi / hr>) : float<km / hr> =
-            float value * constantOf WindSpeed * 1.0<km / hr>
+            scaleToUser WindSpeed value
 
         /// <summary>
         /// Converts a tray weight from pounds per square foot to kilograms per
@@ -360,29 +409,163 @@ module UnitSet =
         /// load, this row is a mass per unit area, not a pressure.
         /// </summary>
         let trayWeightToKilogramsPerSquareCentimetre (value: float<lbm / ft^2>) : float<kg / cm^2> =
-            float value * constantOf TrayWeight * 1.0<kg / cm^2>
+            scaleToUser TrayWeight value
 
         /// <summary>
         /// Converts a second moment of area from inches to the fourth power to
         /// millimetres to the fourth power.
         /// </summary>
         let quarticInchesToQuarticMillimetres (value: float<inch^4>) : float<mm^4> =
-            float value * constantOf Inertia * 1.0<mm^4>
+            scaleToUser Inertia value
 
         /// <summary>
         /// Passes an acceleration load factor through unchanged: both sides of
         /// the set express it in multiples of standard gravity.
         /// </summary>
-        let gLoad (value: float<gLoad>) : float<gLoad> = value * constantOf GLoad
+        let gLoad (value: float<gLoad>) : float<gLoad> = scaleToUser GLoad value
 
         /// <summary>
         /// Converts a wind load from pounds-force per square foot to kilopascals.
         /// </summary>
         let windLoadToKilopascals (value: float<lbf / ft^2>) : float<kPa> =
-            float value * constantOf WindLoad * 1.0<kPa>
+            scaleToUser WindLoad value
 
         /// <summary>
         /// Converts a volume from cubic inches to litres.
         /// </summary>
-        let cubicInchesToLitres (value: float<inch^3>) : float<L> =
-            float value * constantOf Volume * 1.0<L>
+        let cubicInchesToLitres (value: float<inch^3>) : float<L> = scaleToUser Volume value
+
+    /// <summary>
+    /// Converts values back from the user (metric) side of the set to the
+    /// system (imperial) side, dividing by the same constant <c>Convert</c>
+    /// multiplies by. A user interface that lets an operator edit the metric
+    /// value needs this direction to hand the domain something it can consume.
+    /// </summary>
+    module Invert =
+
+        /// <summary>
+        /// Converts an element length or an elevation from millimetres to feet.
+        /// </summary>
+        let millimetresToFeet (value: float<mm>) : float<ft> = scaleToSystem ElementLength value
+
+        /// <summary>
+        /// Converts a diameter or a wall thickness from millimetres to inches.
+        /// </summary>
+        let millimetresToInches (value: float<mm>) : float<inch> = scaleToSystem Diameter value
+
+        /// <summary>
+        /// Converts a force from newtons to pounds-force.
+        /// </summary>
+        let newtonsToPoundsForce (value: float<N>) : float<lbf> = scaleToSystem Force value
+
+        /// <summary>
+        /// Converts a dynamic mass from kilograms to pounds-mass.
+        /// </summary>
+        let kilogramsToPoundsMass (value: float<kg>) : float<lbm> = scaleToSystem MassDynamics value
+
+        /// <summary>
+        /// Converts an area from square millimetres to square inches.
+        /// </summary>
+        let squareMillimetresToSquareInches (value: float<mm^2>) : float<inch^2> =
+            scaleToSystem Area value
+
+        /// <summary>
+        /// Converts a moment from newton-millimetres to foot-pounds.
+        /// </summary>
+        let newtonMillimetresToFootPounds (value: float<N * mm>) : float<ft * lbf> =
+            scaleToSystem Moments value
+
+        /// <summary>
+        /// Converts a stress from megapascals to pounds per square inch.
+        /// </summary>
+        let megapascalsToStress (value: float<MPa>) : float<psi> = scaleToSystem Stress value
+
+        /// <summary>
+        /// Converts an elastic modulus from megapascals to pounds per square inch.
+        /// </summary>
+        let megapascalsToElasticModulus (value: float<MPa>) : float<psi> =
+            scaleToSystem ElasticModulus value
+
+        /// <summary>
+        /// Converts a pressure from megapascals to psi, keeping the gauge
+        /// reference the set declares on the system side.
+        /// </summary>
+        let megapascalsToPressure (value: float<MPa>) : float<psi> = scaleToSystem Pressure value
+
+        /// <summary>
+        /// Converts a temperature <em>difference</em> from Celsius degrees to
+        /// Fahrenheit degrees.
+        /// </summary>
+        let celsiusIntervalToFahrenheit (value: float<degCdiff>) : float<degFdiff> =
+            scaleToSystem TemperatureScale value
+
+        /// <summary>
+        /// Converts an absolute temperature from degrees Celsius to degrees
+        /// Fahrenheit, restoring the 32 degree offset the forward conversion
+        /// removes.
+        /// </summary>
+        let celsiusToFahrenheit (value: float<degC>) : float<degF> =
+            (float value / constantOf TemperatureScale + 32.0) * 1.0<degF>
+
+        /// <summary>
+        /// Converts a metal density from kilograms per cubic centimetre to
+        /// pounds per cubic inch.
+        /// </summary>
+        let kilogramsPerCubicCentimetreToMetalDensity
+            (value: float<kg / cm^3>)
+            : float<lbm / inch^3> =
+            scaleToSystem MetalDensity value
+
+        /// <summary>
+        /// Converts an insulation density from kilograms per cubic centimetre
+        /// to pounds per cubic foot.
+        /// </summary>
+        let kilogramsPerCubicCentimetreToInsulationDensity
+            (value: float<kg / cm^3>)
+            : float<lbm / ft^3> =
+            scaleToSystem InsulationDensity value
+
+        /// <summary>
+        /// Converts a fluid density from kilograms per cubic centimetre to
+        /// pounds per cubic foot.
+        /// </summary>
+        let kilogramsPerCubicCentimetreToFluidDensity
+            (value: float<kg / cm^3>)
+            : float<lbm / ft^3> =
+            scaleToSystem FluidDensity value
+
+        /// <summary>
+        /// Converts a wind speed from kilometres per hour to miles per hour.
+        /// </summary>
+        let kilometresPerHourToMilesPerHour (value: float<km / hr>) : float<mi / hr> =
+            scaleToSystem WindSpeed value
+
+        /// <summary>
+        /// Converts a tray weight from kilograms per square centimetre to
+        /// pounds per square foot.
+        /// </summary>
+        let kilogramsPerSquareCentimetreToTrayWeight (value: float<kg / cm^2>) : float<lbm / ft^2> =
+            scaleToSystem TrayWeight value
+
+        /// <summary>
+        /// Converts a second moment of area from millimetres to the fourth
+        /// power to inches to the fourth power.
+        /// </summary>
+        let quarticMillimetresToQuarticInches (value: float<mm^4>) : float<inch^4> =
+            scaleToSystem Inertia value
+
+        /// <summary>
+        /// Passes an acceleration load factor through unchanged.
+        /// </summary>
+        let gLoad (value: float<gLoad>) : float<gLoad> = scaleToSystem GLoad value
+
+        /// <summary>
+        /// Converts a wind load from kilopascals to pounds-force per square foot.
+        /// </summary>
+        let kilopascalsToWindLoad (value: float<kPa>) : float<lbf / ft^2> =
+            scaleToSystem WindLoad value
+
+        /// <summary>
+        /// Converts a volume from litres to cubic inches.
+        /// </summary>
+        let litresToCubicInches (value: float<L>) : float<inch^3> = scaleToSystem Volume value
