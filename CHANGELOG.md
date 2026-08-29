@@ -41,8 +41,21 @@ All notable changes to this project are recorded here. The format follows
 - `src/DemoSolution.Empty.App`: a C# WPF shell over the same pipeline, MVVM
   with no framework, using `NumericInput.WPF` for unit aware numeric entry.
   Run it with `macro/run-app.ps1` or the "Run App" task.
-- `docs/SYSTEM_UNITS.md` describing the declaration, the four traps in the unit
+- `docs/SYSTEM_UNITS.md` describing the declaration, the traps in the unit
   catalogue and how units reach the user interface.
+- `Domain/UnitCatalog.fs`: this solution's own catalogue of process units, for
+  the quantities `NumericInput.Core` does not carry. Fifteen families and 83
+  units, covering temperature interval, specific heat, specific enthalpy,
+  specific entropy, dynamic and kinematic viscosity, thermal diffusivity,
+  frequency, rho-v-squared, mass and volumetric flow, thermal conductivity,
+  film coefficient, fouling resistance and heat transfer rate. Every factor is
+  derived from the defined constants at the top of the file rather than
+  transcribed, and a test pins each family against a published conversion.
+- `UnitSource` on each row of `SystemUnits`, saying whether a quantity draws
+  its alternatives from the presentation catalogue or from `UnitCatalog`.
+  `UnitInterop.UnitsFor` and the conversions hide the difference.
+- A unit converter in the WPF shell, reaching every quantity and every unit,
+  including the process families the input control knows nothing about.
 
 ### Changed
 
@@ -65,6 +78,17 @@ All notable changes to this project are recorded here. The format follows
 - `FSharp.Core` is declared explicitly in both projects. Central package
   management suppresses the F# SDK implicit reference, which left the assembly
   out of the build output and broke test discovery.
+- **A temperature difference now converts.** It was declared not convertible on
+  the grounds that kelvin and Celsius differ by 273.15, which is true of a
+  *reading* and not of a difference: 40 K is 40 °C. It now has its own
+  multiplicative family, where `K` and `deltaC` share a factor of one and
+  `deltaF` carries 5/9, so it converts correctly instead of not at all.
+- `UnitInterop` no longer offers a unit by its own symbol without checking that
+  the symbol resolves back to it. The catalogue's alias map is case-insensitive
+  and first-wins, so `MPa` (stress) is shadowed by `MPa` (pressure), `kn`
+  (knot) by `kN` (kilonewton) and `Gal` (galileo) by `gal` (US gallon).
+  Converting through such a symbol silently used the wrong unit; a unit that no
+  alias can name is now left out of the list entirely.
 
 ## [0.1.0]
 

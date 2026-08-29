@@ -6,9 +6,10 @@
 stores each quantity in. Everything else reads it:
 
 ```text
-Domain/SystemUnits.fs          declares  SystemQuantity -> unit symbol + family
-        |
-Infrastructure/UnitInterop.fs  resolves  the symbol against NumericInput.Core
+Domain/UnitCatalog.fs          declares  the process families and their units
+Domain/SystemUnits.fs          declares  SystemQuantity -> unit + where its
+        |                                alternatives come from
+Infrastructure/UnitInterop.fs  resolves  both sources behind one API
         |
 ViewModels/MainViewModel.cs    binds     the resolved metadata to each field
         |
@@ -16,57 +17,114 @@ MainWindow.xaml                shows     label, unit, decimals, unit picker
 ```
 
 No unit symbol is written in the XAML or in the view model. A field's label,
-unit, physics family and decimal places all arrive as one `UnitFieldMetadata`
-record, so the unit on screen is the unit the domain stores, by construction.
+unit and decimal places all arrive as one `UnitFieldMetadata` record, so the
+unit on screen is the unit the domain stores, by construction.
 
-## Why the domain names units as strings
+## Two places units come from
 
-`SystemUnits` records `Family` and `Symbol` as plain strings and depends on
-nothing. The domain must not reference the presentation library (`PRIN-2`), so
-`Infrastructure/UnitInterop.fs` is the only place that turns those names into
-`NumericInput.Core` entries.
+Each quantity declares a `UnitSource`:
 
-That split is safe only because a test enforces it: every row marked
-convertible must resolve in the catalogue *and* land in the family it declares.
-A typo in a symbol fails the test run, not the user interface.
+- **`Presentation`** — units come from `NumericInput.Core.UnitRegistry`, named
+  by its `PhysicsFamily`. The input control then offers its own unit picker and
+  parses a unit typed after the number (`100 bar`). Used for the geometry and
+  mechanics quantities it already carries.
+- **`Catalog`** — units come from this solution's own `UnitCatalog`. Used for
+  the process quantities the presentation catalogue does not carry, and for a
+  temperature difference.
 
-## The declaration
+`UnitRegistry` is a closed static table with no registration API, so extending
+it was not an option. Of the process quantities this solution needs it knows
+only frequency, thermal conductivity and power.
 
-| Quantity | Unit | Family | Convertible |
+Callers do not need to know which source a quantity uses.
+`UnitInterop.UnitsFor` and the two conversion functions take a
+`SystemQuantity` and a symbol either way.
+
+## A difference is not a reading
+
+**A temperature difference of 40 K is 40 °C.** The two scales share a degree
+and differ only in origin, so converting an *interval* between them is the
+identity. It is only a *reading* that shifts by 273.15.
+
+That makes temperature the one quantity where the same unit symbol means two
+different conversions, which is why the two are separate here:
+
+| | Stored in | Source | 313.15 in °C |
 |---|---|---|---|
-| Mass flow | `kg/s` | — | no |
-| Specific heat | `J/(kg*K)` | — | no |
-| Temperature | `K` | Temperature | yes |
-| Temperature difference | `K` | — | **no, deliberately** |
-| Thermal duty | `W` | Power | yes |
-| Length | `mm` | Length | yes |
-| Force | `N` | Force | yes |
-| Mass | `kg` | Mass | yes |
-| Area | `mm2` | Area | yes |
-| Moment | `N*mm` | Moment | yes |
-| Stress | `MPa_s` | Stress | yes |
-| Pressure | `MPa` | Pressure | yes |
-| Elastic modulus | `MPa_s` | Stress | yes |
-| Density | `kg/m3` | VolumeDensity | yes |
-| Areal density | `kg/m2` | SurfaceDensity | yes |
-| Wind speed | `km/h` | Velocity | yes |
-| Second moment of area | `mm4` | SecondMomentOfArea | yes |
-| Acceleration factor | `g0` | Acceleration | yes |
-| Wind load | `kPa` | Pressure | yes |
-| Volume | `L` | Volume | yes |
+| `AbsoluteTemperature` | K | `Presentation "Temperature"` | 40 |
+| `TemperatureDifference` | K | `Catalog TemperatureInterval` | 313.15 |
 
-Symbols are catalogue *keys*, kept ASCII so a lookup never depends on file
-encoding. The catalogue returns the typeset symbol for display, so `mm2`
-reaches the screen as `mm²` and `g0` as `g₀`.
+The interval family is purely multiplicative — `K` and `deltaC` both carry a
+factor of one, `deltaF` and `deltaR` carry 5/9 — so a difference never picks up
+an offset. Sending it through the presentation `Temperature` family instead
+would subtract 273.15 from a difference, and nothing in that catalogue would
+object, because kelvin is a temperature unit to it either way.
 
-## Four things the catalogue does not do for you
+The same distinction exists in the units set, where it is enforced in the type
+system by the `degFdiff` and `degCdiff` measures. See
+[UNIT_SETS.md](UNIT_SETS.md).
+
+## The process families
+
+Declared in `Domain/UnitCatalog.fs`. The first unit of each family is its base
+unit, and every factor is derived from a handful of defined constants at the
+top of the file rather than transcribed, so any row can be checked against its
+definition.
+
+| Family | Units |
+|---|---|
+| TemperatureInterval | `K`, `deltaC`, `deltaF`, `deltaR` |
+| SpecificHeat | `J/(kg*K)`, `kJ/(kg*K)`, `J/(g*C)`, `kcal/(kg*C)`, `cal/(g*C)`, `BTU/(lb*F)` |
+| SpecificEnthalpy | `J/kg`, `kJ/kg`, `MJ/kg`, `kcal/kg`, `cal/g`, `BTU/lb` |
+| SpecificEntropy | `J/(kg*K)`, `kJ/(kg*K)`, `kcal/(kg*C)`, `BTU/(lb*F)` |
+| DynamicViscosity | `Pa*s`, `mPa*s`, `cP`, `P`, `kg/(m*s)`, `lb/(ft*h)`, `lb/(ft*s)` |
+| KinematicViscosity | `m2/s`, `mm2/s`, `cSt`, `St`, `ft2/s`, `ft2/h` |
+| ThermalDiffusivity | `m2/s`, `mm2/s`, `cm2/s`, `m2/h`, `ft2/s`, `ft2/h` |
+| Frequency | `Hz`, `cpm`, `rpm`, `rad/s`, `kHz` |
+| MomentumFlux (rho-v-squared) | `kg/(m*s2)`, `Pa`, `kPa`, `bar`, `psi`, `lb/(ft*s2)` |
+| MassFlow | `kg/s`, `kg/h`, `g/s`, `t/h`, `lb/s`, `lb/h` |
+| VolumetricFlow | `m3/s`, `m3/h`, `L/s`, `L/min`, `ft3/s`, `ft3/h`, `gpm` |
+| ThermalConductivity | `W/(m*K)`, `kW/(m*K)`, `kcal/(h*m*C)`, `cal/(s*cm*C)`, `BTU/(h*ft*F)` |
+| FilmCoefficient | `W/(m2*K)`, `kW/(m2*K)`, `kcal/(h*m2*C)`, `cal/(s*cm2*C)`, `BTU/(h*ft2*F)` |
+| FoulingResistance | `m2*K/W`, `m2*C/W`, `h*m2*C/kcal`, `h*ft2*F/BTU` |
+| HeatTransferRate | `W`, `kW`, `MW`, `kcal/h`, `BTU/h`, `MMBTU/h` |
+
+Two notes on the constants:
+
+- The **International Table** BTU (1055.05585262 J) and kcal (4186.8 J) are
+  used throughout, not the thermochemical ones. This is what gives the familiar
+  1.163 W/(m·K) and 5.678263 W/(m²·K). The presentation catalogue's `kcal` is
+  the 4184 J thermochemical calorie, which is a food-energy unit and about
+  0.07 % away.
+- **Rho-v-squared is dimensionally a pressure.** `kg/(m·s²)` and `Pa` are the
+  same unit, which is why both appear in that family.
+
+Specific heat and specific entropy share a dimension, and both use
+`J/(kg*K)`. They are kept as separate families anyway, so a control cannot
+offer to read an entropy as a heat capacity. A symbol belongs to a family, not
+to the catalogue as a whole.
+
+## Four traps in the presentation catalogue
 
 **A symbol can resolve into the wrong family.** `UnitRegistry` keeps the first
 alias it sees, and `Pressure` is declared before `Stress`. So
-`UnitRegistry.Get("MPa").Family` is `Pressure`, always — asking for `MPa` and
-pairing it with a stress target makes `UnitConverter.Convert` throw. The
-`_s`-suffixed keys (`MPa_s`, `psi_s`) are what select the stress family. The
-same applies to `m³`, which resolves to `Volume` and never `SectionModulus`.
+`UnitRegistry.Get("MPa").Family` is `Pressure`, always — pairing that with a
+stress target makes `UnitConverter.Convert` throw. The `_s`-suffixed keys
+(`MPa_s`, `psi_s`) select the stress family. The same applies to `m³`, which
+resolves to `Volume` and never `SectionModulus`.
+
+**Some units cannot be named at all.** The alias map is *case-insensitive* as
+well as first-wins, so a few units are shadowed outright:
+
+| Unit | Shadowed by | Reachable as |
+|---|---|---|
+| `MPa` (Stress) | `MPa` (Pressure) | `MPa_s` |
+| `kn` (knot) | `kN` (kilonewton) | `kt` |
+| `Gal` (galileo) | `gal` (US gallon) | nothing |
+
+`UnitInterop.tryResolvableKey` therefore searches a unit's aliases for one that
+looks that same unit back up, and a unit with no such alias — the galileo — is
+not offered at all. A `UnitDefinition.Symbol` is a label, not a key.
 
 **Some units simply are not there.** `kg/cm³` and `kg/cm²` are registered
 nowhere, under any spelling, so the density and tray-weight rows of the
@@ -74,19 +132,9 @@ SI_ASME set have no counterpart. The solution stores `kg/m³` and `kg/m²`
 instead, and `UnitInterop.setBindings` carries the remaining decade shift in
 `UserScale`.
 
-**A family may not exist at all.** There is no mass-flow and no specific-heat
-family. Those fields are declared not convertible: they display as a plain
-number with a fixed label, which is honest, rather than being forced into a
-neighbouring family.
-
-**A convertible unit is not always safe to convert.** A temperature
-*difference* is stored in kelvin, and kelvin is a `Temperature` unit, so
-nothing in the catalogue stops a control from offering to show it in Celsius —
-which would subtract 273.15 from a difference. The declaration marks
-`TemperatureDifference` as not convertible for exactly this reason, and a test
-pins the decision. This is the same trap the units set carries, described in
-[UNIT_SETS.md](UNIT_SETS.md); here it is closed at the boundary rather than in
-the arithmetic.
+**Whole families are missing.** There is no mass-flow, specific-heat,
+viscosity, film-coefficient or fouling-resistance family. That is what
+`UnitCatalog` is for.
 
 ## Units of measure stop at the boundary
 
@@ -116,14 +164,16 @@ every field is bound in XAML.
 .\macro\run-app.ps1
 ```
 
-What the control adds over a text box, all of it from `NumericInput.WPF`:
+What the input control adds, all of it from `NumericInput.WPF`, on the fields
+whose units it carries:
 
-- click the unit symbol to switch a field to any other unit of its family, the
-  value converting as you go;
-- type the unit with the number (`80 degC`, `176 degF`) and it converts on
-  entry, or refuses if the family does not match;
-- start with `=` for an expression, such as `=2.5*1.2`;
-- the duty can be read in W, kW, hp or BTU/h without recomputing anything.
+- click the unit symbol to switch to any other unit of its family;
+- type the unit with the number (`80 degC`) and it converts on entry, or
+  refuses if the family does not match;
+- start with `=` for an expression, such as `=2.5*1.2`.
 
-The right-hand panel lists the declaration itself, so the table above and the
-running window cannot drift apart.
+The right-hand panel carries a converter that reaches **every** quantity and
+every unit, including the process families the control knows nothing about. It
+opens on the temperature difference, where 40 K reads as 40 deltaC and 72
+deltaF. Below it is the declaration itself, so the tables above and the running
+window cannot drift apart.

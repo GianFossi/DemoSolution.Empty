@@ -63,6 +63,7 @@ as their pre-launch step.
 src/DemoSolution.Empty/
   Domain/Measures.fs         units of measure, SI and imperial
   Domain/UnitSets.fs         SI_ASME_Unicode units set, both conversion directions
+  Domain/UnitCatalog.fs      process unit families the presentation library lacks
   Domain/SystemUnits.fs      the unit each stored quantity is expressed in
   Domain/Types.fs            domain records and typed errors
   Domain/Pipeline.fs         pure calculation pipeline
@@ -124,9 +125,12 @@ These are specific to this repository. Everything else follows the standard.
    reference `NumericInput.Core`; `Infrastructure/UnitInterop.fs` is the only
    place the two vocabularies meet, and a test enforces that every declared
    symbol resolves to the family it claims.
-9. **A convertible unit is not always safe to convert.** Before marking a row
-   `IsConvertible`, check the quantity is a reading and not a difference or a
-   rate. See `docs/SYSTEM_UNITS.md`.
+9. **A difference is not a reading.** Before giving a quantity a
+   `Presentation` source, check it is a reading. A temperature *difference* is
+   the same number in K and in degrees Celsius, so it belongs to the
+   multiplicative `TemperatureInterval` family, not to the affine one a
+   reading uses. Process quantities with no presentation family go in
+   `Domain/UnitCatalog.fs`. See `docs/SYSTEM_UNITS.md`.
 
 Material decisions and pending work go in `AI.md`, appended at the top with an
 ISO date.

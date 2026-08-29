@@ -7,9 +7,39 @@ open NumericInput.Core
 open DemoSolution.Empty.Domain
 
 /// <summary>
+/// One unit a field may be shown in, in the shape a C# picker binds to.
+/// </summary>
+type UnitOption =
+    {
+        /// <summary>
+        /// The key to pass back when converting. Accepted by whichever
+        /// catalogue the quantity draws on, and not always the symbol shown:
+        /// a stress is selected by "MPa_s", because a plain "MPa" resolves to
+        /// a pressure.
+        /// </summary>
+        Symbol: string
+        /// The symbol to show the operator.
+        Display: string
+        /// Written-out name, for a tooltip or a wider list.
+        Name: string
+    }
+
+/// <summary>
+/// The result of a conversion. A record rather than a tuple so a C# caller
+/// reads <c>Success</c> and <c>Value</c> instead of <c>Item1</c>.
+/// </summary>
+type ConversionOutcome =
+    {
+        /// Whether the conversion was defined for the units given.
+        Success: bool
+        /// The converted value, or NaN when it was not.
+        Value: float
+    }
+
+/// <summary>
 /// Everything a user-interface field needs to show one quantity: the label,
-/// the unit it is stored in, the family that decides which other units may be
-/// offered, and how many decimals to show.
+/// the unit it is stored in, how many decimals to show, and where its
+/// alternative units come from.
 /// <para>
 /// This is the shape the C# view models bind to. It is produced from
 /// <c>SystemUnits.table</c>, so the unit on screen is the unit the domain
@@ -18,26 +48,40 @@ open DemoSolution.Empty.Domain
 /// </summary>
 type UnitFieldMetadata =
     {
+        /// The quantity this describes, for passing back to the conversions.
+        Id: SystemQuantity
         /// Name of the <c>SystemQuantity</c> case this describes.
         Quantity: string
         /// Label shown next to the field.
         Description: string
-        /// Symbol to display, as the unit catalogue spells it. Falls back to
-        /// the symbol declared in <c>SystemUnits</c> when the catalogue has no
-        /// entry, which is the case for mass flow and specific heat.
+        /// Symbol of the unit the value is stored in, as its catalogue spells
+        /// it. The presentation catalogue supplies typeset symbols, so a row
+        /// declared "mm2" reaches the screen as the squared glyph.
         Symbol: string
-        /// Family the control uses to decide which units it may offer.
-        /// <c>Unknown</c> means the field is a plain number.
+        /// <summary>
+        /// Family the input control uses to offer its own unit picker and to
+        /// parse a unit typed after the number. <c>Unknown</c> for a quantity
+        /// the presentation catalogue does not carry: those still convert, but
+        /// through <c>UnitInterop.unitsFor</c> and a picker of your own.
+        /// </summary>
         Family: PhysicsFamily
         /// Decimals shown by default.
         DecimalPlaces: int
-        /// Whether the user interface may offer other units for this field.
+        /// How many units this field can be shown in, the stored one included.
+        UnitCount: int
+        /// Whether any alternative unit exists for this field.
         IsConvertible: bool
+        /// <summary>
+        /// True when the input control's own unit picker and inline unit
+        /// parsing apply. False when the units come from this solution's
+        /// catalogue, which the control knows nothing about.
+        /// </summary>
+        UsesPresentationCatalogue: bool
     }
 
 /// <summary>
-/// Binds one row of the SI_ASME_Unicode set to the unit catalogue, so the
-/// set's own constant can be audited against an independent conversion path.
+/// Binds one row of the SI_ASME_Unicode set to the presentation catalogue, so
+/// the set's own constant can be audited against an independent path.
 /// </summary>
 type SetUnitBinding =
     {
@@ -64,23 +108,23 @@ type SetUnitBinding =
     }
 
 /// <summary>
-/// The one place that resolves the unit names declared in
-/// <c>Domain.SystemUnits</c> against <c>NumericInput.Core</c>.
+/// The one place the domain's unit names meet the presentation catalogue.
 /// <para>
-/// The domain names its units as strings and stays free of the presentation
-/// library (<c>PRIN-2</c>); this module turns those names into catalogue
-/// entries and hands the C# view models a ready-made description of each
-/// field. Nothing here performs I/O, so it stays testable without a shell.
+/// A quantity draws its alternative units from one of two places: the
+/// <c>NumericInput.Core</c> catalogue, for the geometry and mechanics families
+/// it already carries, or this solution's own <c>UnitCatalog</c>, for the
+/// process quantities it does not. Callers do not need to know which: the
+/// functions below take a <c>SystemQuantity</c> and a symbol either way.
 /// </para>
 /// </summary>
 module UnitInterop =
 
     // -----------------------------------------------------------------------
-    // Resolving a declared unit against the catalogue.
+    // Resolving a declared unit.
     // -----------------------------------------------------------------------
 
     /// <summary>
-    /// Looks a symbol up in the unit catalogue.
+    /// Looks a symbol up in the presentation catalogue.
     /// </summary>
     let tryGetUnit (symbol: string) : UnitDefinition option =
         match UnitRegistry.TryGet symbol with
@@ -88,7 +132,7 @@ module UnitInterop =
         | _ -> None
 
     /// <summary>
-    /// Parses the family name a <c>SystemUnit</c> declares.
+    /// Parses a <c>PhysicsFamily</c> name declared by a <c>Presentation</c> row.
     /// </summary>
     let tryGetFamily (name: string) : PhysicsFamily option =
         match Enum.TryParse<PhysicsFamily>(name, true) with
@@ -96,19 +140,79 @@ module UnitInterop =
         | _ -> None
 
     /// <summary>
-    /// Resolves the catalogue entry backing a declared system unit. Returns
-    /// <c>None</c> for the quantities the catalogue has no unit for, which the
-    /// declaration marks as not convertible.
+    /// Resolves the presentation entry backing a declared system unit. Returns
+    /// <c>None</c> for a quantity whose units come from this solution's own
+    /// catalogue instead.
     /// </summary>
     let tryResolve (declared: SystemUnit) : UnitDefinition option =
-        if declared.IsConvertible then
-            tryGetUnit declared.Symbol
-        else
-            None
+        match declared.Source with
+        | Presentation _ -> tryGetUnit declared.Symbol
+        | Catalog _ -> None
 
     // -----------------------------------------------------------------------
     // Metadata for the C# view models.
     // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// The first alias of a presentation unit that looks the same unit back up.
+    /// <para>
+    /// A unit's own symbol is not always such a key. The catalogue's alias map
+    /// is case-insensitive and keeps the first alias it sees, so some units are
+    /// shadowed by an earlier one: "MPa" resolves to a pressure and never to
+    /// the stress of the same name, "kn" (knot) is taken by "kN" (kilonewton),
+    /// and "Gal" (galileo) is taken by "gal" (US gallon). Returning a key that
+    /// does not resolve back would let a value be converted through the wrong
+    /// unit, so a unit with no such key is not offered at all.
+    /// </para>
+    /// </summary>
+    let tryResolvableKey (definition: UnitDefinition) : string option =
+        definition.Aliases
+        |> Seq.tryFind (fun alias ->
+            match tryGetUnit alias with
+            | Some found -> obj.ReferenceEquals(found, definition)
+            | None -> false)
+
+    /// <summary>
+    /// The units a declared row may be shown in, the stored unit first so a
+    /// picker opens on it.
+    /// </summary>
+    let private offeredUnits (declared: SystemUnit) : UnitOption list =
+        // Each entry is paired with whether it is the stored unit. For the
+        // presentation catalogue that is decided by the unit object, never the
+        // spelling: "mm2" as declared and "mm2" with the squared glyph as the
+        // key that resolves it are one unit under two names, and comparing the
+        // strings would miss.
+        let options: (UnitOption * bool) list =
+            match declared.Source with
+            | Presentation family ->
+                match tryGetFamily family with
+                | None -> []
+                | Some resolved ->
+                    let stored = tryGetUnit declared.Symbol
+
+                    UnitRegistry.GetFamily resolved
+                    |> Seq.choose (fun definition ->
+                        // Offer a unit only when it can be named back.
+                        tryResolvableKey definition
+                        |> Option.map (fun key ->
+                            { Symbol = key
+                              Display = definition.Symbol
+                              Name = definition.Name },
+                            match stored with
+                            | Some storedDefinition ->
+                                obj.ReferenceEquals(storedDefinition, definition)
+                            | None -> false))
+                    |> List.ofSeq
+            | Catalog family ->
+                UnitCatalog.unitsOf family
+                |> List.map (fun unit ->
+                    { Symbol = unit.Symbol
+                      Display = unit.Symbol
+                      Name = unit.Name },
+                    String.Equals(unit.Symbol, declared.Symbol, StringComparison.OrdinalIgnoreCase))
+
+        let leading, rest = options |> List.partition snd
+        (leading @ rest) |> List.map fst
 
     /// <summary>
     /// Builds the field description of a quantity from its declared unit.
@@ -116,9 +220,15 @@ module UnitInterop =
     [<CompiledName("MetadataOf")>]
     let metadataOf (quantity: SystemQuantity) : UnitFieldMetadata =
         let declared = SystemUnits.unitOf quantity
-        let resolved = tryResolve declared
+        let offered = offeredUnits declared
 
-        { Quantity = string quantity
+        let resolved =
+            match declared.Source with
+            | Presentation _ -> tryGetUnit declared.Symbol
+            | Catalog _ -> None
+
+        { Id = quantity
+          Quantity = string quantity
           Description = declared.Description
           // Prefer the catalogue spelling: "mm2" as declared becomes the
           // typeset squared symbol the operator expects to read.
@@ -127,14 +237,21 @@ module UnitInterop =
             |> Option.map (fun definition -> definition.Symbol)
             |> Option.defaultValue declared.Symbol
           Family =
-            if declared.IsConvertible then
-                tryGetFamily declared.Family |> Option.defaultValue PhysicsFamily.Unknown
-            else
-                // A field that must not be converted is offered no family, so
-                // the control cannot propose an alternative unit for it.
-                PhysicsFamily.Unknown
+            match declared.Source with
+            | Presentation family when Option.isSome resolved ->
+                tryGetFamily family |> Option.defaultValue PhysicsFamily.Unknown
+            // A catalogue-backed field is given no family on purpose: the
+            // control knows nothing about these units, and a family it does
+            // recognise would convert by the wrong rule. A temperature
+            // difference is the sharp case, since kelvin looks like a reading.
+            | _ -> PhysicsFamily.Unknown
           DecimalPlaces = declared.DecimalPlaces
-          IsConvertible = declared.IsConvertible && Option.isSome resolved }
+          UnitCount = List.length offered
+          IsConvertible = List.length offered > 1
+          UsesPresentationCatalogue =
+            match declared.Source with
+            | Presentation _ -> Option.isSome resolved
+            | Catalog _ -> false }
 
     /// <summary>
     /// The field description of every quantity the solution stores.
@@ -144,37 +261,38 @@ module UnitInterop =
         SystemUnits.quantities |> List.map metadataOf |> List.toArray :> IReadOnlyList<_>
 
     /// <summary>
-    /// The units a field may offer, which is every catalogue entry of its
-    /// family. Empty when the field must not be converted, so a caller that
-    /// builds a unit picker from this shows nothing rather than a wrong list.
+    /// The units a field may be shown in, whichever catalogue it draws on.
+    /// The unit the quantity is stored in comes first, so a picker opens on it.
     /// </summary>
     [<CompiledName("UnitsFor")>]
-    let unitsFor (quantity: SystemQuantity) : IReadOnlyList<UnitDefinition> =
-        let metadata = metadataOf quantity
-
-        if metadata.IsConvertible && metadata.Family <> PhysicsFamily.Unknown then
-            UnitRegistry.GetFamily metadata.Family
-        else
-            Array.empty<UnitDefinition> :> IReadOnlyList<_>
+    let unitsFor (quantity: SystemQuantity) : IReadOnlyList<UnitOption> =
+        offeredUnits (SystemUnits.unitOf quantity) |> List.toArray :> IReadOnlyList<_>
 
     /// <summary>
     /// Converts a value out of the unit a quantity is stored in and into one
-    /// of the units its family offers. Returns <c>false</c> when the target is
-    /// unknown, belongs to another family, or the quantity must not be
-    /// converted at all.
+    /// of the units it offers. Returns <c>false</c> when the target does not
+    /// belong to the quantity, so a value can never be converted through a
+    /// unit of another family.
     /// </summary>
     [<CompiledName("TryConvertFromSystemUnit")>]
     let tryConvertFromSystemUnit
         (quantity: SystemQuantity)
         (value: float)
         (targetSymbol: string)
-        : bool * float =
+        : ConversionOutcome =
         let declared = SystemUnits.unitOf quantity
 
-        match tryResolve declared, tryGetUnit targetSymbol with
-        | Some source, Some target when source.Family = target.Family ->
-            true, UnitConverter.Convert(value, source, target)
-        | _ -> false, nan
+        match declared.Source with
+        | Presentation _ ->
+            match tryGetUnit declared.Symbol, tryGetUnit targetSymbol with
+            | Some source, Some target when source.Family = target.Family ->
+                { Success = true
+                  Value = UnitConverter.Convert(value, source, target) }
+            | _ -> { Success = false; Value = nan }
+        | Catalog family ->
+            match UnitCatalog.tryConvert family value declared.Symbol targetSymbol with
+            | Some converted -> { Success = true; Value = converted }
+            | None -> { Success = false; Value = nan }
 
     /// <summary>
     /// Converts a value expressed in one of a quantity's alternative units back
@@ -186,13 +304,20 @@ module UnitInterop =
         (quantity: SystemQuantity)
         (value: float)
         (sourceSymbol: string)
-        : bool * float =
+        : ConversionOutcome =
         let declared = SystemUnits.unitOf quantity
 
-        match tryGetUnit sourceSymbol, tryResolve declared with
-        | Some source, Some target when source.Family = target.Family ->
-            true, UnitConverter.Convert(value, source, target)
-        | _ -> false, nan
+        match declared.Source with
+        | Presentation _ ->
+            match tryGetUnit sourceSymbol, tryGetUnit declared.Symbol with
+            | Some source, Some target when source.Family = target.Family ->
+                { Success = true
+                  Value = UnitConverter.Convert(value, source, target) }
+            | _ -> { Success = false; Value = nan }
+        | Catalog family ->
+            match UnitCatalog.tryConvert family value sourceSymbol declared.Symbol with
+            | Some converted -> { Success = true; Value = converted }
+            | None -> { Success = false; Value = nan }
 
     /// <summary>
     /// Formats a value with the decimals its quantity declares, using the
@@ -226,7 +351,7 @@ module UnitInterop =
         )
 
     // -----------------------------------------------------------------------
-    // Auditing the SI_ASME_Unicode set against the catalogue.
+    // Auditing the SI_ASME_Unicode set against the presentation catalogue.
     // -----------------------------------------------------------------------
 
     /// <summary>

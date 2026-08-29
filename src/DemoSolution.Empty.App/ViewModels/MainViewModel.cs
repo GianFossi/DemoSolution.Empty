@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Windows.Input;
 using DemoSolution.Empty.App.Mvvm;
 using DemoSolution.Empty.Domain;
@@ -23,6 +24,12 @@ public sealed class MainViewModel : ObservableObject
     public MainViewModel()
     {
         CalculateCommand = new RelayCommand(Calculate);
+
+        // Opens on the temperature difference, where the distinction between a
+        // difference and a reading is easiest to see: 40 K is 40 degrees
+        // Celsius, while a reading of 40 K is not.
+        SelectedQuantity =
+            UnitCatalogue.First(metadata => metadata.Quantity == "TemperatureDifference");
     }
 
     // ── Unit metadata, read from the domain's system of units ───────────────
@@ -123,6 +130,98 @@ public sealed class MainViewModel : ObservableObject
     {
         get => _hasErrors;
         private set => SetProperty(ref _hasErrors, value);
+    }
+
+    // ── Unit converter ──────────────────────────────────────────────────────
+    //
+    // Exercises every quantity the solution declares, including the process
+    // families the input control's own catalogue does not carry. The units and
+    // the arithmetic both come from the domain; this class only picks.
+
+    private UnitFieldMetadata _selectedQuantity = null!;
+    public UnitFieldMetadata SelectedQuantity
+    {
+        get => _selectedQuantity;
+        set { if (SetProperty(ref _selectedQuantity, value)) LoadUnits(); }
+    }
+
+    private IReadOnlyList<UnitOption> _availableUnits = Array.Empty<UnitOption>();
+    public IReadOnlyList<UnitOption> AvailableUnits
+    {
+        get => _availableUnits;
+        private set => SetProperty(ref _availableUnits, value);
+    }
+
+    private UnitOption? _fromUnit;
+    public UnitOption? FromUnit
+    {
+        get => _fromUnit;
+        set { if (SetProperty(ref _fromUnit, value)) Convert(); }
+    }
+
+    private UnitOption? _toUnit;
+    public UnitOption? ToUnit
+    {
+        get => _toUnit;
+        set { if (SetProperty(ref _toUnit, value)) Convert(); }
+    }
+
+    private double _conversionValue = 1.0;
+    public double ConversionValue
+    {
+        get => _conversionValue;
+        set { if (SetProperty(ref _conversionValue, value)) Convert(); }
+    }
+
+    private string _conversionResult = string.Empty;
+    public string ConversionResult
+    {
+        get => _conversionResult;
+        private set => SetProperty(ref _conversionResult, value);
+    }
+
+    /// <summary>
+    /// Reloads the unit list after the quantity changes, opening on the unit
+    /// the value is stored in and offering the next one as the target.
+    /// </summary>
+    private void LoadUnits()
+    {
+        AvailableUnits = UnitInterop.UnitsFor(SelectedQuantity.Id);
+
+        _fromUnit = AvailableUnits.Count > 0 ? AvailableUnits[0] : null;
+        _toUnit = AvailableUnits.Count > 1 ? AvailableUnits[1] : _fromUnit;
+        OnPropertyChanged(nameof(FromUnit));
+        OnPropertyChanged(nameof(ToUnit));
+
+        Convert();
+    }
+
+    /// <summary>
+    /// Converts through the unit the quantity is stored in, which is the only
+    /// pair of conversions the domain guarantees for any two units of a family.
+    /// </summary>
+    private void Convert()
+    {
+        if (SelectedQuantity is null || FromUnit is null || ToUnit is null)
+        {
+            ConversionResult = string.Empty;
+            return;
+        }
+
+        ConversionOutcome stored =
+            UnitInterop.TryConvertToSystemUnit(SelectedQuantity.Id, ConversionValue, FromUnit.Symbol);
+
+        ConversionOutcome target = stored.Success
+            ? UnitInterop.TryConvertFromSystemUnit(SelectedQuantity.Id, stored.Value, ToUnit.Symbol)
+            : stored;
+
+        ConversionResult = target.Success
+            ? string.Format(
+                CultureInfo.InvariantCulture,
+                "{0:G8} {1}",
+                target.Value,
+                ToUnit.Display)
+            : "Not convertible between those units.";
     }
 
     // ── Command ─────────────────────────────────────────────────────────────

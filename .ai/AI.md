@@ -10,7 +10,7 @@ the profile.
 
 ## Current state
 
-- The solution builds and tests clean on .NET 10 in Release: 20/20 unit tests
+- The solution builds and tests clean on .NET 10 in Release: 28/28 unit tests
   pass, and `macro/run.ps1` reproduces the sample thermal duty of 100000.000 W.
 - Three projects: the F# domain, its xUnit tests, and `DemoSolution.Empty.App`,
   a C# WPF shell over the same pipeline.
@@ -34,6 +34,39 @@ the profile.
 
 ## Log
 
+- **2026-08-29** — **Correction to the entry below.** A temperature
+  *difference* was declared not convertible, on the reasoning that kelvin and
+  Celsius differ by 273.15. That is true of a **reading** and false of a
+  difference: the two scales share a degree, so 40 K is 40 °C, and only the
+  origin differs. The fix is not to re-enable the presentation `Temperature`
+  family — that one is affine and would subtract the offset — but to give a
+  difference its own multiplicative family, where `K` and `deltaC` both carry a
+  factor of one and `deltaF` carries 5/9. The lesson generalises: "same
+  dimension" does not mean "same conversion rule", and the question to ask of a
+  quantity is whether it is a point on a scale or an interval between two.
+- **2026-08-29** — Added `Domain/UnitCatalog.fs`, the solution's own catalogue
+  of process units: 15 families, 83 units, covering the twelve quantities the
+  user asked for. It exists because `NumericInput.Core.UnitRegistry` is a
+  **closed static table with no registration API**, and of those twelve it
+  carries only frequency, thermal conductivity and power. Factors are derived
+  from defined constants at the top of the file, never transcribed, and use the
+  **International Table** BTU and kcal (1055.05585262 J, 4186.8 J) rather than
+  the thermochemical ones the presentation catalogue uses for food energy —
+  that is what yields the familiar 1.163 and 5.678263. Specific heat and
+  specific entropy share a dimension but stay separate families so a control
+  cannot read one as the other; a symbol belongs to a family, not to the
+  catalogue. `SystemUnits` rows now carry a `UnitSource`, either
+  `Presentation` or `Catalog`, and `UnitInterop` hides which behind one API.
+- **2026-08-29** — A whole-catalogue round-trip test caught a live bug worth
+  remembering: **`UnitDefinition.Symbol` is a label, not a key.** The
+  presentation alias map is case-insensitive *and* first-wins, so `MPa`
+  (stress) is shadowed by `MPa` (pressure), `kn` (knot) by `kN` (kilonewton),
+  and `Gal` (galileo) by `gal` (US gallon) — converting through a unit's own
+  symbol silently used a different unit. `UnitInterop.tryResolvableKey` now
+  searches a unit's aliases for one that looks that same unit back up, and a
+  unit no alias can name is not offered at all. Ordering the list also has to
+  compare unit **objects**, not spellings, since "mm2" as declared and "mm²" as
+  the resolving key are one unit under two names.
 - **2026-08-29** — Added `Domain/SystemUnits.fs`, the solution's system of
   units: one row per stored quantity naming its unit, physics family and
   default decimals. It is the single source the C# user interface reads, so no

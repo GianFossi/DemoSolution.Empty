@@ -128,7 +128,49 @@
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Opacity="0.75"
                            Margin="0,0,0,8"
-                           Text="Declared once in Domain/SystemUnits.fs. Every field on the left takes its default unit from this table. A row that is not convertible is shown as a plain number, either because the catalogue has no family for it or because converting it would be wrong." />
+                           Text="Declared once in Domain/SystemUnits.fs. Every field on the left takes its default unit from this table, and the converter below reaches every unit each quantity offers." />
+
+                <!-- Converter. Reaches the process families the input control's
+                     own catalogue does not carry, such as specific heat,
+                     viscosity, fouling resistance and a temperature difference. -->
+                <Border DockPanel.Dock="Top" Margin="0,0,0,10" Padding="8"
+                        BorderThickness="1" BorderBrush="#40808080" CornerRadius="3">
+                    <StackPanel>
+                        <ComboBox ItemsSource="{Binding UnitCatalogue}"
+                                  SelectedItem="{Binding SelectedQuantity}"
+                                  DisplayMemberPath="Description" Margin="0,0,0,6" />
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBox Grid.Column="0" Padding="4,3"
+                                     VerticalContentAlignment="Center"
+                                     Text="{Binding ConversionValue, UpdateSourceTrigger=PropertyChanged, StringFormat=G8}" />
+
+                            <ComboBox Grid.Column="2" MinWidth="96"
+                                      ItemsSource="{Binding AvailableUnits}"
+                                      SelectedItem="{Binding FromUnit}"
+                                      DisplayMemberPath="Display" />
+
+                            <TextBlock Grid.Column="3" Text="→" VerticalAlignment="Center"
+                                       HorizontalAlignment="Center" />
+
+                            <ComboBox Grid.Column="4" MinWidth="96"
+                                      ItemsSource="{Binding AvailableUnits}"
+                                      SelectedItem="{Binding ToUnit}"
+                                      DisplayMemberPath="Display" />
+                        </Grid>
+
+                        <TextBlock Margin="0,6,0,0" FontWeight="SemiBold" TextWrapping="Wrap"
+                                   Text="{Binding ConversionResult}" />
+                    </StackPanel>
+                </Border>
                 <DataGrid ItemsSource="{Binding UnitCatalogue}"
                           AutoGenerateColumns="False" IsReadOnly="True"
                           HeadersVisibility="Column" GridLinesVisibility="Horizontal"
@@ -141,10 +183,8 @@
                                             Binding="{Binding Description, Mode=OneWay}" />
                         <DataGridTextColumn Header="Unit" Width="Auto"
                                             Binding="{Binding Symbol, Mode=OneWay}" />
-                        <DataGridTextColumn Header="Family" Width="Auto"
-                                            Binding="{Binding Family, Mode=OneWay}" />
-                        <DataGridCheckBoxColumn Header="Conv." Width="Auto"
-                                                Binding="{Binding IsConvertible, Mode=OneWay}" />
+                        <DataGridTextColumn Header="Units" Width="Auto"
+                                            Binding="{Binding UnitCount, Mode=OneWay}" />
                     </DataGrid.Columns>
                 </DataGrid>
             </DockPanel>
