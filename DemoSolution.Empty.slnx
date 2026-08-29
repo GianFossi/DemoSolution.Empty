@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DemoSolution.Core/DemoSolution.Core.fsproj" />
+    <Project Path="src/DemoSolution.Logging/DemoSolution.Logging.fsproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DemoSolution.Tests/DemoSolution.Tests.fsproj" />
+  </Folder>
+</Solution>

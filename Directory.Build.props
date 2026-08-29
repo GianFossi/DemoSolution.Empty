@@ -1,0 +1,15 @@
+<Project>
+
+  <PropertyGroup>
+    <!-- Common settings for all projects in this solution -->
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Copyright>Copyright © GianFossi</Copyright>
+    <Authors>GianFossi</Authors>
+    <Company>GianFossi</Company>
+    <Product>DemoSolution.Empty</Product>
+  </PropertyGroup>
+
+</Project>
